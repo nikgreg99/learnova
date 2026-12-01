@@ -15,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 @SpringBootTest(properties = {
     "spring.rabbitmq.listener.simple.auto-startup=false",
@@ -33,6 +34,9 @@ class LearnovaApplicationTests {
 
     @MockitoBean
     private MinioClient minioClient;
+
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
 
     @Test
     void contextLoads() {

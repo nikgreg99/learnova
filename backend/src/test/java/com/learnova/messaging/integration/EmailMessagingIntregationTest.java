@@ -13,12 +13,19 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.annotation.EnableRabbit;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
+import org.springframework.amqp.rabbit.config.RetryInterceptorBuilder;
+import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -128,5 +135,39 @@ class EmailMessagingIntegrationTest {
             EmailMessageConsumer.class
     })
     static class TestApplication {
+
+        @Bean
+        ConnectionFactory rabbitConnectionFactory() {
+            CachingConnectionFactory connectionFactory = new CachingConnectionFactory(rabbitMQ.getHost(),
+                    rabbitMQ.getAmqpPort());
+            connectionFactory.setUsername("learnova");
+            connectionFactory.setPassword("learnova");
+            connectionFactory.setVirtualHost("/");
+            return connectionFactory;
+        }
+
+        @Bean
+        RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
+            RabbitTemplate template = new RabbitTemplate(connectionFactory);
+            template.setMessageConverter(new org.springframework.amqp.support.converter.JacksonJsonMessageConverter());
+            return template;
+        }
+
+        @Bean
+        RabbitAdmin rabbitAdmin(ConnectionFactory connectionFactory) {
+            return new RabbitAdmin(connectionFactory);
+        }
+
+        @Bean
+        SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(ConnectionFactory connectionFactory) {
+            SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
+            factory.setConnectionFactory(connectionFactory);
+            factory.setMessageConverter(new org.springframework.amqp.support.converter.JacksonJsonMessageConverter());
+            factory.setAdviceChain(RetryInterceptorBuilder.stateless()
+                    .maxRetries(3)
+                    .recoverer(new RejectAndDontRequeueRecoverer())
+                    .build());
+            return factory;
+        }
     }
 }
