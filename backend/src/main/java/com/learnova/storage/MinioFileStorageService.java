@@ -24,7 +24,7 @@ public class MinioFileStorageService implements FileStorageService{
                 PutObjectArgs.builder()
                     .bucket(minioProperties.bucket())
                     .object(storageKey)
-                    .stream(inputStream, size, -1)
+                    .stream(inputStream, size, -1L)
                     .contentType(contentType)
                     .build()
             );
