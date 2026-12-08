@@ -52,46 +52,90 @@ springdoc:
 ### Prerequisites
 
 - Java 21 (Eclipse Temurin recommended)
-- Docker and Docker Compose
+- Docker Desktop with Docker Compose v2
+- PowerShell on Windows, or a POSIX-compatible shell on macOS/Linux
 
-### 1. Environment Setup
+### 1. Configure the local environment
 
-Create a `.env` file in the project root:
+Create a root-level `.env` from the example if you do not already have one, then replace placeholder values with local credentials. Do not commit `.env`.
 
-```bash
-cp .env.example .env
+PowerShell:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-### 2. Run with Docker Compose
+macOS/Linux:
 
-To build and start both the backend and PostgreSQL database:
+```bash
+test -f .env || cp .env.example .env
+```
+
+Docker Compose reads this file automatically. When the backend runs on the host, the `local` Spring profile also loads the root `.env` via `../.env` from the `backend` directory.
+
+### 2. Start the supporting services
+
+Run PostgreSQL, Keycloak, Mailpit, RabbitMQ, Redis, and MinIO:
+
+```bash
+docker compose up -d postgres keycloak mailpit rabbitmq redis minio
+```
+
+Wait for the services with health checks to become healthy:
+
+```bash
+docker compose ps
+```
+
+### 3. Run the backend on your machine
+
+From the `backend` directory, start Spring Boot with the `local` profile.
+
+PowerShell:
+
+```powershell
+Set-Location backend
+.\mvnw.cmd -Dspring-boot.run.profiles=local spring-boot:run
+```
+
+macOS/Linux:
+
+```bash
+cd backend
+./mvnw -Dspring-boot.run.profiles=local spring-boot:run
+```
+
+The Maven wrapper downloads the required Maven version; a separate Maven installation is not needed. The backend runs on the host at `http://localhost:8080`, while its dependencies continue running in Docker.
+
+### Run the entire stack in Docker
+
+To build and run the backend and all supporting services as containers instead:
 
 ```bash
 docker compose up -d --build
 ```
 
-The API will be available at `http://localhost:8080`.
+This uses the `docker` Spring profile and the Compose service hostnames. It does not enable the optional local test-data seed.
 
-To view application logs:
+### Stack overview
+
+| Component | Local address | Purpose |
+| :--- | :--- | :--- |
+| Spring Boot backend | `http://localhost:8080` | REST API, authentication, and application logic |
+| PostgreSQL | `localhost:5432` | Learnova application database and Keycloak database |
+| Keycloak | `http://localhost:8081` | Identity provider; issues JWTs used by the API |
+| Mailpit | SMTP `localhost:1025`; UI `http://localhost:8025` | Captures development email without sending it externally |
+| RabbitMQ | AMQP `localhost:5672`; management UI `http://localhost:15672` | Message broker for asynchronous email processing |
+| Redis | `localhost:6379` | Shared rate-limit counters |
+| MinIO | API `http://localhost:9000`; console `http://localhost:9001` | S3-compatible local object storage for attachments |
+
+The backend validates Keycloak access tokens, stores application data in PostgreSQL, and uses Flyway to manage the schema. RabbitMQ and Mailpit handle development email flows, Redis stores rate-limit state, and MinIO stores uploaded files. Docker Compose provides these dependencies for both host-based backend development and the fully containerized setup.
+
+To follow application logs in the fully containerized setup:
 
 ```bash
 docker compose logs -f learnova-backend
 ```
-
-### 3. Run Locally for Development
-
-1. Start PostgreSQL:
-
-   ```bash
-   docker compose up -d postgres
-   ```
-
-2. Start the Spring Boot backend:
-
-   ```bash
-   cd backend
-   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
-   ```
 
 ---
 
@@ -154,6 +198,18 @@ Run the full test suite (including Testcontainers integration tests):
 cd backend
 ./mvnw test
 ```
+
+### Local test data
+
+To start the local stack and populate its database, run this from the repository root:
+
+```bash
+docker compose --profile local-seed up -d
+```
+
+The `local-seed` profile starts a one-shot service that waits for the required database tables and the synchronized Keycloak accounts `test-instructor` and `test-student` before running the seed. It adds approximately 960 records across 40 courses, 240 lessons, enrollments, lesson progress, ratings, quizzes, questions, and answer options. All generated course and learning content is in English. The seed is idempotent and can be run again without duplicating those records.
+
+The seed service is excluded from a regular `docker compose up`. It is intended for local development only and is not a Flyway migration or an application startup hook. Do not enable this profile against production data. To seed an already-running local stack manually from PowerShell, run `.\backend\scripts\seed-test-data.ps1`.
 
 ## API Rate Limiting
 
