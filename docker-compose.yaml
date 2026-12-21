@@ -223,6 +223,35 @@ services:
       minio:
         condition: service_started
 
+  # =========================
+  # Optional local test data
+  # =========================
+  seed-test-data:
+    image: ${POSTGRES_IMAGE_NAME:-postgres}:${POSTGRES_IMAGE_VERSION:-18}
+    container_name: learnova-seed-test-data
+    profiles:
+      - local-seed
+    restart: "no"
+
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${DB_NAME:?DB_NAME is required}
+      PGUSER: ${DB_USER:?DB_USER is required}
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+
+    volumes:
+      - ./backend/scripts/seed-test-data.sql:/seed/seed-test-data.sql:ro
+      - ./backend/scripts/seed-test-data-container.sh:/seed/wait-and-seed.sh:ro
+
+    entrypoint: ["/bin/sh", "/seed/wait-and-seed.sh"]
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      learnova-backend:
+        condition: service_started
+
 # =========================
 # Persistent volumes
 # =========================
